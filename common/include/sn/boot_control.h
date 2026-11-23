@@ -50,6 +50,7 @@ typedef struct {
     uint8_t boot_slot;     /**< Slot to start, or ::SN_SLOT_NONE (stay in bootloader). */
     sn_boot_state_t state; /**< State to persist before starting it. */
     bool persist;          /**< @ref state differs from the input. */
+    bool trial;            /**< @ref boot_slot is the pending image on a trial boot. */
 } sn_boot_decision_t;
 
 /** @brief Default state for a blank journal. */

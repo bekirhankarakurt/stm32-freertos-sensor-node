@@ -176,13 +176,16 @@ TEST(decide_fresh_device)
     CHECK_EQ(d.boot_slot, SN_SLOT_A);
     CHECK_EQ(d.state.active, SN_SLOT_A);
     CHECK(d.persist);
+    CHECK(!d.trial);
 
     d = sn_boot_decide(&blank, false, true);
     CHECK_EQ(d.boot_slot, SN_SLOT_B);
+    CHECK(!d.trial);
 
     d = sn_boot_decide(&blank, false, false);
     CHECK_EQ(d.boot_slot, SN_SLOT_NONE);
     CHECK(!d.persist);
+    CHECK(!d.trial);
 }
 
 TEST(decide_confirmed_slot_is_stable)
@@ -191,6 +194,7 @@ TEST(decide_confirmed_slot_is_stable)
     const sn_boot_decision_t d = sn_boot_decide(&s, true, true);
     CHECK_EQ(d.boot_slot, SN_SLOT_B);
     CHECK(!d.persist);
+    CHECK(!d.trial);
 }
 
 TEST(decide_falls_back_when_active_corrupt)
@@ -212,12 +216,14 @@ TEST(trial_boot_then_rollback_after_max_attempts)
         CHECK_EQ(d.boot_slot, SN_SLOT_B);
         CHECK_EQ(d.state.attempts, i);
         CHECK(d.persist);
+        CHECK(d.trial);
         s = d.state;
     }
     const sn_boot_decision_t d = sn_boot_decide(&s, true, true);
     CHECK_EQ(d.boot_slot, SN_SLOT_A);
     CHECK_EQ(d.state.pending, SN_SLOT_NONE);
     CHECK((d.state.flags & SN_BOOT_FLAG_ROLLED_BACK) != 0U);
+    CHECK(!d.trial);
 }
 
 TEST(trial_of_invalid_image_rolls_back_immediately)
@@ -227,6 +233,39 @@ TEST(trial_of_invalid_image_rolls_back_immediately)
     CHECK_EQ(d.boot_slot, SN_SLOT_A);
     CHECK_EQ(d.state.pending, SN_SLOT_NONE);
     CHECK((d.state.flags & SN_BOOT_FLAG_ROLLED_BACK) != 0U);
+    CHECK(!d.trial);
+}
+
+TEST(trial_flag_marks_only_pending_boots)
+{
+    const sn_boot_state_t blank = sn_boot_state_default();
+    sn_boot_decision_t d = sn_boot_decide(&blank, true, false);
+    CHECK_EQ(d.boot_slot, SN_SLOT_A);
+    CHECK(!d.trial);
+    d = sn_boot_decide(&blank, false, false);
+    CHECK_EQ(d.boot_slot, SN_SLOT_NONE);
+    CHECK(!d.trial);
+
+    const sn_boot_state_t confirmed = state(SN_SLOT_A, SN_SLOT_NONE, 0U, 0U);
+    d = sn_boot_decide(&confirmed, true, true);
+    CHECK_EQ(d.boot_slot, SN_SLOT_A);
+    CHECK(!d.trial);
+
+    const sn_boot_state_t pending = state(SN_SLOT_A, SN_SLOT_B, SN_BOOT_MAX_ATTEMPTS - 1U, 0U);
+    d = sn_boot_decide(&pending, true, true);
+    CHECK_EQ(d.boot_slot, SN_SLOT_B);
+    CHECK_EQ(d.state.attempts, SN_BOOT_MAX_ATTEMPTS);
+    CHECK(d.trial);
+
+    const sn_boot_state_t exhausted = state(SN_SLOT_A, SN_SLOT_B, SN_BOOT_MAX_ATTEMPTS, 0U);
+    d = sn_boot_decide(&exhausted, true, true);
+    CHECK_EQ(d.boot_slot, SN_SLOT_A);
+    CHECK(!d.trial);
+
+    const sn_boot_state_t invalid = state(SN_SLOT_A, SN_SLOT_B, 0U, 0U);
+    d = sn_boot_decide(&invalid, true, false);
+    CHECK_EQ(d.boot_slot, SN_SLOT_A);
+    CHECK(!d.trial);
 }
 
 TEST(corrupt_pending_index_is_cleared)

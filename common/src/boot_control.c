@@ -138,6 +138,7 @@ sn_boot_decision_t sn_boot_decide(const sn_boot_state_t *state, bool valid_a, bo
     sn_boot_decision_t d;
     d.state = *state;
     d.boot_slot = SN_SLOT_NONE;
+    d.trial = false;
     const bool valid[2] = {valid_a, valid_b};
 
     const bool has_pending = slot_is_valid_index(d.state.pending);
@@ -146,6 +147,7 @@ sn_boot_decision_t sn_boot_decide(const sn_boot_state_t *state, bool valid_a, bo
         d.state.attempts = (uint8_t)(d.state.attempts + 1U);
         d.state.flags = (uint8_t)(d.state.flags & (uint8_t)~SN_BOOT_FLAG_ROLLED_BACK);
         d.boot_slot = d.state.pending;
+        d.trial = true;
     } else {
         /* No (usable) trial: an invalid or exhausted pending image is a rollback. */
         if (has_pending) {

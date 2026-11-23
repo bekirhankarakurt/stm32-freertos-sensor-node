@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- A trial image that hung before the application started the IWDG never reset, so the bootloader could not count the attempt and roll back. Bootloader 1.1 arms an 8 s IWDG before every trial boot; the application later reprograms the timeout.
+
 ## [1.0.0] - 2026-11-04
 
 ### Added

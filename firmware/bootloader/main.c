@@ -20,7 +20,8 @@
 #include "stm32f4xx.h"
 
 #define BL_VERSION_MAJOR 1U
-#define BL_VERSION_MINOR 0U
+#define BL_VERSION_MINOR 1U
+#define BL_TRIAL_WATCHDOG_MS 8000U
 #define HSI_HZ 16000000U
 #define UART_BAUD 115200U
 #define LISTEN_WINDOW_MS 200U
@@ -69,6 +70,10 @@ static bool listen_for_hello(sn_frame_decoder_t *dec, uint8_t *payload, size_t *
 {
     const uint32_t start = g_ms;
     while ((g_ms - start) < window_ms) {
+        /* Feeding a stopped IWDG is harmless. A watchdog left running (hardware-watchdog
+         * option bytes) is fed here and in update_mode() so it cannot reset the node
+         * in the middle of an update. */
+        sn_iwdg_feed();
         const int32_t c = sn_uart2_getc();
         if ((c >= 0) && (sn_frame_decoder_push(dec, (uint8_t)c, payload, SN_FRAME_MAX_PAYLOAD, len) == SN_FRAME_OK) &&
             (payload[0] == SN_MSG_UPD_HELLO)) {
@@ -95,6 +100,7 @@ static void update_mode(sn_update_server_t *srv, sn_frame_decoder_t *dec, const 
         if (may_time_out && ((g_ms - last_activity) > UPDATE_IDLE_TIMEOUT_MS)) {
             return;
         }
+        sn_iwdg_feed();
         const int32_t c = sn_uart2_getc();
         if (c < 0) {
             continue;
@@ -151,6 +157,13 @@ int main(void)
         if (d.persist) {
             /* A failed journal write must not brick the node: boot anyway. */
             (void)sn_journal_store(&cfg.journal, &d.state);
+        }
+        if (d.trial) {
+            /* Once started the IWDG cannot be stopped, so a trial image that hangs
+             * before it reaches its own watchdog setup still resets, which counts
+             * the attempt and lets the bootloader roll back. The application's later
+             * board_watchdog_start() simply reprograms the timeout. */
+            sn_iwdg_start(BL_TRIAL_WATCHDOG_MS);
         }
         jump_to((d.boot_slot == SN_SLOT_B) ? SN_SLOT_B_ADDR : SN_SLOT_A_ADDR);
     }

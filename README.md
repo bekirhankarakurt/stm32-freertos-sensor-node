@@ -160,7 +160,7 @@ Firmware outputs (`build/firmware/firmware/`): `sn_bootloader.{elf,bin,hex}`, `s
 
 Image header (`common/include/sn/image.h`): magic `SNIM`, header version, load address, payload size, payload CRC-32, semantic version, git hash, header CRC-32. The bootloader also checks that the initial SP/PC point into RAM/the image.
 
-**Boot flow:** validate both slots → read the latest journal record → a *pending* slot gets up to 3 trial boots (counter persisted before each jump) → afterwards it is dropped and the confirmed slot boots with `ROLLED_BACK` set. The app confirms itself after 10 s of health.
+**Boot flow:** validate both slots → read the latest journal record → a *pending* slot gets up to 3 trial boots (counter persisted before each jump) → afterwards it is dropped and the confirmed slot boots with `ROLLED_BACK` set. The app confirms itself after 10 s of health. Before every trial boot the bootloader arms the IWDG (8 s), so an image that hangs during start-up is still rolled back.
 
 ## Telemetry and command frames
 
