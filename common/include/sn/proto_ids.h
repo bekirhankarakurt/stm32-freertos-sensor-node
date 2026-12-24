@@ -20,6 +20,7 @@
 #define SN_MSG_CMD_SET_PERIOD   0x11U /**< Set sampling period (u16 ms). */
 #define SN_MSG_CMD_REBOOT       0x12U /**< Software reset. */
 #define SN_MSG_CMD_BOOTLOADER   0x13U /**< Reset into bootloader update mode. */
+#define SN_MSG_CMD_SAVE_CONFIG  0x14U /**< Store the current settings in flash. */
 
 /* Host -> bootloader. */
 #define SN_MSG_UPD_HELLO        0x40U /**< Discover bootloader, returns ::SN_MSG_UPD_INFO. */
@@ -41,6 +42,11 @@
 #define SN_STATUS_VERIFY_FAILED 0x05U /**< Image validation failed (arg = reason). */
 #define SN_STATUS_UNKNOWN       0x06U /**< Unknown message type. */
 #define SN_STATUS_OUT_OF_RANGE  0x07U /**< Parameter outside allowed range. */
+
+/* Sampling period limits (commands and stored configuration). */
+#define SN_PERIOD_MIN_MS        10U   /**< Shortest period. */
+#define SN_PERIOD_MAX_MS        1000U /**< Longest period. */
+#define SN_PERIOD_DEFAULT_MS    100U  /**< Default period (10 Hz). */
 
 #define SN_UPD_PROTOCOL_VERSION 1U   /**< Update protocol revision. */
 #define SN_UPD_MAX_CHUNK        256U /**< Largest DATA chunk. */

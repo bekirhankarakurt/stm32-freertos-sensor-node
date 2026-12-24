@@ -10,6 +10,7 @@ endfunction()
 
 sn_add_test(test_codec sn_common)
 sn_add_test(test_boot sn_common)
+sn_add_test(test_config sn_common)
 sn_add_test(test_bme280 sn_common)
 sn_add_test(test_app sn_app)
 

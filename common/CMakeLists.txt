@@ -8,6 +8,7 @@ add_library(sn_common STATIC
     src/flash_geometry.c
     src/image.c
     src/boot_control.c
+    src/config_store.c
     src/update_server.c
     src/bme280.c
     src/bme280_sim.c)
