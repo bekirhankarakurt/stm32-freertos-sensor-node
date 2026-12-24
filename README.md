@@ -153,7 +153,7 @@ Firmware outputs (`build/firmware/firmware/`): `sn_bootloader.{elf,bin,hex}`, `s
 | Sector 1 | `0x0800_4000` | 16 KiB | Boot journal (1024 × 16-byte records) |
 | Sectors 2–3 | `0x0800_8000` | 2 × 16 KiB | Configuration store (512 × 32-byte records per sector) |
 | Sector 4 | `0x0801_0000` | 64 KiB | Reserved |
-| Sector 5 | `0x0802_0000` | 128 KiB | **Slot A**: 512 B header, vectors at `+0x200` (19.7 KiB used) |
+| Sector 5 | `0x0802_0000` | 128 KiB | **Slot A**: 512 B header, vectors at `+0x200` (20.3 KiB used) |
 | Sector 6 | `0x0804_0000` | 128 KiB | **Slot B**: same layout, linked for this address |
 | Sector 7 | `0x0806_0000` | 128 KiB | Reserved |
 | SRAM | `0x2000_0000` | 96 KiB − 32 B | `.data`, `.bss`, static task stacks, main stack (12.3 KiB used) |
