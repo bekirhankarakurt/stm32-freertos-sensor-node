@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Persistent sampling period: `SAVE_CONFIG` (`0x14`, `sn_decode --send save`) stores the current settings in flash sectors 2 and 3 and they are loaded at start-up. Records are versioned, sequence-numbered and CRC-32 protected, and the previous one survives an interrupted write or erase. Tested against the simulated flash only, not on hardware.
+
 ### Fixed
 - A trial image that hung before the application started the IWDG never reset, so the bootloader could not count the attempt and roll back. Bootloader 1.1 arms an 8 s IWDG before every trial boot; the application later reprograms the timeout.
 
