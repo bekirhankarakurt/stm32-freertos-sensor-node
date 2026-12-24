@@ -159,6 +159,10 @@ bool parse_command(const std::string& text, std::uint8_t seq, std::vector<std::u
         payload = {SN_MSG_CMD_GET_VERSION, seq};
         return true;
     }
+    if (text == "save") {
+        payload = {SN_MSG_CMD_SAVE_CONFIG, seq};
+        return true;
+    }
     if (text == "reboot") {
         payload = {SN_MSG_CMD_REBOOT, seq};
         return true;

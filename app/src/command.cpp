@@ -36,6 +36,14 @@ std::size_t handle_command(const std::uint8_t* req, std::size_t len, NodeControl
         return proto::encode_ack(type, SN_STATUS_OK, seq, resp, cap);
     }
 
+    case SN_MSG_CMD_SAVE_CONFIG: {
+        if (len != 2U) {
+            return proto::encode_ack(type, SN_STATUS_BAD_LENGTH, seq, resp, cap);
+        }
+        const auto status = static_cast<std::uint8_t>(node.save_config() ? SN_STATUS_OK : SN_STATUS_FLASH_ERROR);
+        return proto::encode_ack(type, status, seq, resp, cap);
+    }
+
     case SN_MSG_CMD_REBOOT:
         if (len != 2U) {
             return proto::encode_ack(type, SN_STATUS_BAD_LENGTH, seq, resp, cap);

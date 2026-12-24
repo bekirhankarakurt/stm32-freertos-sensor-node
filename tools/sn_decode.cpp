@@ -22,7 +22,7 @@ void usage()
 {
     std::fprintf(stderr,
                  "usage: sn_decode --port PATH|- [--tx PATH] [--baud N] [--csv] [--count N] [--timeout-ms N]\n"
-                 "                 [--send version|period=MS|reboot|bootloader]...\n");
+                 "                 [--send version|period=MS|save|reboot|bootloader]...\n");
 }
 
 bool parse_long(const char* text, long& out)

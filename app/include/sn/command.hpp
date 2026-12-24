@@ -17,6 +17,8 @@ class NodeControl {
 public:
     /** Apply a new sampling period (already range-checked). */
     virtual void set_period_ms(std::uint16_t period_ms) = 0;
+    /** Store the current settings persistently; false when flash rejected them. */
+    virtual bool save_config() = 0;
     /** Schedule a software reset after the reply is sent. */
     virtual void request_reboot() = 0;
     /** Schedule a reset into the bootloader after the reply is sent. */

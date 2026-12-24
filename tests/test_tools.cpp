@@ -88,6 +88,9 @@ TEST(parse_commands)
     CHECK((p == std::vector<std::uint8_t>{SN_MSG_CMD_SET_PERIOD, 3U, 250U, 0U}));
     REQUIRE(parse_command("version", 4U, p));
     CHECK_EQ(p[0], SN_MSG_CMD_GET_VERSION);
+    REQUIRE(parse_command("save", 5U, p));
+    CHECK((p == std::vector<std::uint8_t>{SN_MSG_CMD_SAVE_CONFIG, 5U}));
+    CHECK(!parse_command("save=1", 0U, p));
     REQUIRE(parse_command("reboot", 4U, p));
     CHECK_EQ(p[0], SN_MSG_CMD_REBOOT);
     REQUIRE(parse_command("bootloader", 4U, p));

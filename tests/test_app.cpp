@@ -196,10 +196,17 @@ namespace {
 class FakeNode final : public NodeControl {
 public:
     void set_period_ms(std::uint16_t p) override { period = p; }
+    bool save_config() override
+    {
+        ++saves;
+        return save_ok;
+    }
     void request_reboot() override { reboot = true; }
     void request_bootloader() override { bootloader = true; }
     proto::Version version() const override { return proto::Version{1U, 0U, 0U, 0U, 0U, 0x1234U}; }
     std::uint16_t period{0U};
+    std::uint32_t saves{0U};
+    bool save_ok{true};
     bool reboot{false};
     bool bootloader{false};
 };
@@ -228,6 +235,16 @@ TEST(commands_dispatch_and_validate)
     REQUIRE(handle_command(ver, sizeof(ver), node, resp, sizeof(resp)) == proto::kVersionSize);
     CHECK_EQ(resp[0], SN_MSG_VERSION);
 
+    const std::uint8_t save[] = {SN_MSG_CMD_SAVE_CONFIG, 7U};
+    REQUIRE(handle_command(save, sizeof(save), node, resp, sizeof(resp)) == proto::kAckSize);
+    CHECK_EQ(resp[1], 7);
+    CHECK_EQ(resp[2], SN_MSG_CMD_SAVE_CONFIG);
+    CHECK_EQ(resp[3], SN_STATUS_OK);
+    node.save_ok = false;
+    (void)handle_command(save, sizeof(save), node, resp, sizeof(resp));
+    CHECK_EQ(resp[3], SN_STATUS_FLASH_ERROR);
+    CHECK_EQ(node.saves, 2U);
+
     const std::uint8_t reboot[] = {SN_MSG_CMD_REBOOT, 5U};
     (void)handle_command(reboot, sizeof(reboot), node, resp, sizeof(resp));
     CHECK(node.reboot);
@@ -242,12 +259,14 @@ TEST(commands_dispatch_and_validate)
 
     const std::uint8_t long_cmds[][5] = {{SN_MSG_CMD_GET_VERSION, 1U, 0U, 0U, 0U},
                                          {SN_MSG_CMD_SET_PERIOD, 1U, 0U, 0U, 0U},
+                                         {SN_MSG_CMD_SAVE_CONFIG, 1U, 0U, 0U, 0U},
                                          {SN_MSG_CMD_REBOOT, 1U, 0U, 0U, 0U},
                                          {SN_MSG_CMD_BOOTLOADER, 1U, 0U, 0U, 0U}};
     for (const auto& c : long_cmds) {
         (void)handle_command(c, sizeof(c), node, resp, sizeof(resp));
         CHECK_EQ(resp[3], SN_STATUS_BAD_LENGTH);
     }
+    CHECK_EQ(node.saves, 2U);
 }
 
 TEST(health_feeds_only_when_all_tasks_alive)
