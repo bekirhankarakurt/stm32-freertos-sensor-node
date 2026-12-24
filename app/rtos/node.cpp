@@ -19,6 +19,7 @@
 #include "sn/boot_control.h"
 #include "sn/bme280.h"
 #include "sn/command.hpp"
+#include "sn/config_store.h"
 #include "sn/flash_layout.h"
 #include "sn/frame.h"
 #include "sn/health.hpp"
@@ -70,10 +71,12 @@ std::array<std::uint8_t, kRawQueueLen * sizeof(sn::RawSample)> g_raw_queue_buf;
 StaticQueue_t g_tel_queue_mem;
 std::array<std::uint8_t, kTelemetryQueueLen * sizeof(Telemetry)> g_tel_queue_buf;
 StaticSemaphore_t g_tx_mutex_mem;
+StaticSemaphore_t g_flash_mutex_mem;
 
 QueueHandle_t g_raw_queue = nullptr;
 QueueHandle_t g_tel_queue = nullptr;
 SemaphoreHandle_t g_tx_mutex = nullptr;
+SemaphoreHandle_t g_flash_mutex = nullptr; /* serialises boot journal and configuration writes */
 TaskHandle_t g_tasks[5] = {};
 TaskHandle_t g_command_task = nullptr;
 
@@ -221,9 +224,19 @@ void telemetry_task(void* arg)
 }
 
 /* ---- Command handling. ---- */
+bool save_settings()
+{
+    const sn_config_t cfg{g_period_ms.load()};
+    (void)xSemaphoreTake(g_flash_mutex, portMAX_DELAY);
+    const bool ok = (sn_config_store(board_flash(), &cfg) == SN_CONFIG_OK);
+    (void)xSemaphoreGive(g_flash_mutex);
+    return ok;
+}
+
 class Control final : public sn::NodeControl {
 public:
     void set_period_ms(std::uint16_t period_ms) override { g_period_ms.store(period_ms); }
+    bool save_config() override { return save_settings(); }
     void request_reboot() override { reboot_ = true; }
     void request_bootloader() override { bootloader_ = true; }
     sn::proto::Version version() const override { return firmware_version(); }
@@ -339,7 +352,10 @@ void confirm_image()
     const sn_boot_state_t next = sn_boot_confirm(&g_boot_state, g_running_slot, &changed);
     if (changed) {
         const sn_journal_t j = journal();
-        if (sn_journal_store(&j, &next)) {
+        (void)xSemaphoreTake(g_flash_mutex, portMAX_DELAY);
+        const bool stored = sn_journal_store(&j, &next);
+        (void)xSemaphoreGive(g_flash_mutex);
+        if (stored) {
             g_boot_state = next;
             g_status.fetch_and(static_cast<std::uint16_t>(~sn::proto::kStatusTrialBoot), std::memory_order_relaxed);
         }
@@ -411,9 +427,14 @@ extern "C" void sn_node_run(void)
     }
     g_status.store(status);
 
+    sn_config_t cfg{};
+    (void)sn_config_load(board_flash(), &cfg); /* falls back to the defaults */
+    g_period_ms.store(cfg.period_ms);
+
     g_raw_queue = xQueueCreateStatic(kRawQueueLen, sizeof(sn::RawSample), g_raw_queue_buf.data(), &g_raw_queue_mem);
     g_tel_queue = xQueueCreateStatic(kTelemetryQueueLen, sizeof(Telemetry), g_tel_queue_buf.data(), &g_tel_queue_mem);
     g_tx_mutex = xSemaphoreCreateMutexStatic(&g_tx_mutex_mem);
+    g_flash_mutex = xSemaphoreCreateMutexStatic(&g_flash_mutex_mem);
 
     g_tasks[0] = spawn(sampler_task, "sample", kPrioSampler, g_sampler_mem);
     g_tasks[1] = spawn(filter_task, "filter", kPrioFilter, g_filter_mem);

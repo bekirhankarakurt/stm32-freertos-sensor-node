@@ -5,7 +5,7 @@ set(cmds ${WORK}/commands.bin)
 set(stream ${WORK}/stream.bin)
 
 # 1. Encode commands with the decoder's own framing (it has nothing to read from /dev/null).
-execute_process(COMMAND ${DECODE} --port /dev/null --tx ${cmds} --send version --send period=50 --send period=5
+execute_process(COMMAND ${DECODE} --port /dev/null --tx ${cmds} --send version --send period=50 --send save --send period=5
                 RESULT_VARIABLE rc_tx)
 
 # 2. Run the firmware for 1.5 s with those commands on its UART input.
@@ -18,7 +18,7 @@ endif()
 execute_process(COMMAND ${DECODE} --port ${stream} OUTPUT_VARIABLE out RESULT_VARIABLE rc_dec)
 message("${out}")
 foreach(expected "BOOT  v" "VERSION v" "ACK  cmd=0x11 status=ok" "ACK  cmd=0x11 status=out-of-range"
-        "HEALTH" "[ok]")
+        "ACK  cmd=0x14 status=ok" "HEALTH" "[ok]")
     string(FIND "${out}" "${expected}" pos)
     if(pos EQUAL -1)
         message(FATAL_ERROR "missing '${expected}' in decoded stream")
