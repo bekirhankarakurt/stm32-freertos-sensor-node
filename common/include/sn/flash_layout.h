@@ -6,7 +6,8 @@
  * |-------------|-----------|------------|---------|
  * | Bootloader  | 0         | 0x08000000 | 16 KiB  |
  * | Boot journal| 1         | 0x08004000 | 16 KiB  |
- * | Reserved    | 2..4      | 0x08008000 | 96 KiB  |
+ * | Config      | 2..3      | 0x08008000 | 32 KiB  |
+ * | Reserved    | 4         | 0x08010000 | 64 KiB  |
  * | Slot A      | 5         | 0x08020000 | 128 KiB |
  * | Slot B      | 6         | 0x08040000 | 128 KiB |
  * | Reserved    | 7         | 0x08060000 | 128 KiB |
@@ -19,6 +20,8 @@
 #define SN_BOOTLOADER_SIZE   0x00004000U /**< 16 KiB. */
 #define SN_JOURNAL_ADDR      0x08004000U /**< Boot-control journal (sector 1). */
 #define SN_JOURNAL_SIZE      0x00004000U /**< 16 KiB. */
+#define SN_CONFIG_ADDR       0x08008000U /**< Configuration store (sectors 2 and 3). */
+#define SN_CONFIG_SECTOR_SIZE 0x00004000U /**< 16 KiB per sector. */
 #define SN_SLOT_A_ADDR       0x08020000U /**< Application slot A (sector 5). */
 #define SN_SLOT_B_ADDR       0x08040000U /**< Application slot B (sector 6). */
 #define SN_SLOT_SIZE         0x00020000U /**< 128 KiB per slot. */

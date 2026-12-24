@@ -16,11 +16,11 @@
 namespace sn::proto {
 
 /** Sampling period limits accepted by ::SN_MSG_CMD_SET_PERIOD. */
-inline constexpr std::uint16_t kMinPeriodMs = 10U;
+inline constexpr std::uint16_t kMinPeriodMs = SN_PERIOD_MIN_MS;
 /** Upper sampling period limit. */
-inline constexpr std::uint16_t kMaxPeriodMs = 1000U;
+inline constexpr std::uint16_t kMaxPeriodMs = SN_PERIOD_MAX_MS;
 /** Default sampling period (10 Hz). */
-inline constexpr std::uint16_t kDefaultPeriodMs = 100U;
+inline constexpr std::uint16_t kDefaultPeriodMs = SN_PERIOD_DEFAULT_MS;
 
 /** Telemetry status bits. */
 enum StatusBits : std::uint16_t {
