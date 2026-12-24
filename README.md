@@ -20,7 +20,7 @@
 - **Deterministic RTOS design.** Five statically allocated FreeRTOS tasks (no heap, ever): fixed-rate sampling → median/EMA filtering + window statistics → telemetry, plus command handling and a task-aware watchdog.
 - **Robust link.** Every message is `payload ‖ CRC-16` → COBS → `0x00`; one decoder serves telemetry, commands and firmware updates. Host decoder and uploader in C++17 share the exact same codec.
 - **Fail-safe updates.** A/B slots with CRC-32 image headers, power-cut-tolerant boot journal, three trial boots and automatic rollback; updates over UART with retries and idempotent writes.
-- **Testable without hardware.** The whole application runs on Linux (FreeRTOS POSIX port, simulated BME280) and the real firmware boots in QEMU; 58 unit tests plus end-to-end checks run under GCC, Clang and ASan/UBSan in CI.
+- **Testable without hardware.** The whole application runs on Linux (FreeRTOS POSIX port, simulated BME280) and the real firmware boots in QEMU; 71 unit tests plus end-to-end checks run under GCC, Clang and ASan/UBSan in CI.
 
 ## Demo
 
@@ -151,7 +151,8 @@ Firmware outputs (`build/firmware/firmware/`): `sn_bootloader.{elf,bin,hex}`, `s
 |---|---|---|---|
 | Sector 0 | `0x0800_0000` | 16 KiB | Bootloader (7.3 KiB used) |
 | Sector 1 | `0x0800_4000` | 16 KiB | Boot journal (1024 × 16-byte records) |
-| Sectors 2–4 | `0x0800_8000` | 96 KiB | Reserved |
+| Sectors 2–3 | `0x0800_8000` | 2 × 16 KiB | Configuration store (512 × 32-byte records per sector) |
+| Sector 4 | `0x0801_0000` | 64 KiB | Reserved |
 | Sector 5 | `0x0802_0000` | 128 KiB | **Slot A**: 512 B header, vectors at `+0x200` (19.7 KiB used) |
 | Sector 6 | `0x0804_0000` | 128 KiB | **Slot B**: same layout, linked for this address |
 | Sector 7 | `0x0806_0000` | 128 KiB | Reserved |
@@ -161,6 +162,20 @@ Firmware outputs (`build/firmware/firmware/`): `sn_bootloader.{elf,bin,hex}`, `s
 Image header (`common/include/sn/image.h`): magic `SNIM`, header version, load address, payload size, payload CRC-32, semantic version, git hash, header CRC-32. The bootloader also checks that the initial SP/PC point into RAM/the image.
 
 **Boot flow:** validate both slots → read the latest journal record → a *pending* slot gets up to 3 trial boots (counter persisted before each jump) → afterwards it is dropped and the confirmed slot boots with `ROLLED_BACK` set. The app confirms itself after 10 s of health. Before every trial boot the bootloader arms the IWDG (8 s), so an image that hangs during start-up is still rolled back.
+
+## Persistent configuration
+
+`SET_PERIOD` changes the running node only; `SAVE_CONFIG` writes the current period to flash, and it is loaded at the next start:
+
+```bash
+./build/host/tools/sn_decode --port /dev/ttyACM0 --send period=50 --send save
+```
+
+- **Records** (`common/include/sn/config_store.h`) carry a magic, sequence number, format version, payload and CRC-32. The newest usable one wins; damaged, unknown-version or out-of-range records are skipped, and with none left the defaults apply (100 ms).
+- **Power loss:** records are appended, and a sector is erased only when the other one is full and holds the record in use. An interrupted save therefore leaves the previous configuration readable. Saving unchanged settings does not write.
+- **Isolation:** the store's addresses are compile-time constants checked against the boot journal and slot A, and a mutex keeps its writes apart from the application's boot journal writes.
+- **Limits:** the CPU stalls during a sector erase (first save, then once per 512 records), so a sample may be late and received bytes may be lost; resend a command that gets no reply. Flashing `sn_full_a.bin` overwrites these sectors and restores the defaults; UART updates keep them.
+- **Not verified on hardware:** the logic is tested on the PC with a simulated flash that loses power at every step. It has not been run on a real STM32F401, QEMU does not model flash programming, and `sn_sim` keeps its flash in RAM, so there the settings last only for one run.
 
 ## Telemetry and command frames
 
@@ -184,6 +199,7 @@ Wire format: `COBS( type | seq | body | CRC-16/CCITT-FALSE LE ) 0x00`, all field
 | `0x10` GET_VERSION | host → node | – → `0x20` VERSION |
 | `0x11` SET_PERIOD | host → node | u16 ms (10…1000) → `0x21` ACK |
 | `0x12` REBOOT / `0x13` BOOTLOADER | host → node | – → ACK, then reset |
+| `0x14` SAVE_CONFIG | host → node | – → ACK (`ok` or `flash-error`) |
 | `0x40`–`0x44` HELLO, BEGIN, DATA, END, BOOT | host → bootloader | update protocol → `0x50` INFO / `0x51` RESULT |
 
 ## Architecture
@@ -196,7 +212,7 @@ Wire format: `COBS( type | seq | body | CRC-16/CCITT-FALSE LE ) 0x00`, all field
             │ health: check-ins → IWDG feed, image confirm, HEALTH report                    │
             └───────────────────────────────────── board.h ───────────────────────────────────┘
    board_nucleo.c (84 MHz, DMA, I2C/SPI)  │  board_qemu.c (polled TX, simulated BME280)  │  board_sim.c (Linux)
-            └──── drivers (C11, register level) ──── common (C11): crc, cobs, frame, ringbuf, bme280, image, boot_control, update_server
+            └──── drivers (C11, register level) ──── common (C11): crc, cobs, frame, ringbuf, bme280, image, boot_control, config_store, update_server
  Bootloader (C11): journal + decide → jump | update_server ◄─ frames ─► sn_upload (C++17)
 ```
 
@@ -216,11 +232,12 @@ Wire format: `COBS( type | seq | body | CRC-16/CCITT-FALSE LE ) 0x00`, all field
 |---|---|
 | `test_codec` | CRC check values, COBS reference vectors + 300 random round-trips, stream decoder errors, ring buffer wrap |
 | `test_boot` | Image validation failures, journal append/compaction/torn records, A/B decision matrix, rollback |
+| `test_config` | Configuration records, sector rotation, corrupt/unknown/out-of-range records, sequence wrap, power loss at every program and erase step |
 | `test_update` | Uploader ↔ bootloader server end-to-end over real framing, lost replies, conflicts, flash faults |
 | `test_bme280` | Datasheet example (25.08 °C, 100653 Pa), float reference formulas, simulator round-trip, bus faults |
 | `test_app` | Median/EMA/window statistics vs brute force, processing, protocol codecs, commands, health supervisor |
 | `test_tools`, `imgtool_*` | Decoder formatting, command parsing, `imgtool.py` ↔ C validator cross-check |
-| `sim_end_to_end` | Whole application in `sn_sim`: commands in, decoded telemetry out, rate change verified |
+| `sim_end_to_end` | Whole application in `sn_sim`: commands in, decoded telemetry out, rate change and save acknowledged |
 
 ```bash
 cmake --preset host-asan && cmake --build --preset host-asan && ctest --preset host-asan
@@ -248,7 +265,7 @@ scripts/static_analysis.sh build/host build/firmware
 
 ```text
 app/            portable C++17 logic (protocol, filters, health, commands) + rtos/ task wiring and board.h
-common/         portable C11: CRC, COBS, framing, ring buffer, BME280 + simulator, image, boot journal, update server
+common/         portable C11: CRC, COBS, framing, ring buffer, BME280 + simulator, image, boot journal, config store, update server
 firmware/       target build: drivers/ (register level), board/ (Nucleo, QEMU), bootloader/, startup/, linker/, config/
 sim/            Linux board + FreeRTOS POSIX configuration (sn_sim)
 tools/          sn_decode, sn_upload (C++17), imgtool.py (sign/merge/info)
@@ -264,7 +281,7 @@ cmake/          toolchain file, warnings, dependencies, version stamping
 - [x] A/B bootloader with trial boots, rollback and UART updates
 - [x] Linux simulation, QEMU boot, host tests with sanitizers in CI
 - [ ] Ed25519 image signatures (authenticity on top of integrity)
-- [ ] Persisted configuration in the reserved sectors
+- [x] Persisted configuration in the reserved sectors (host-tested, not yet run on hardware)
 - [ ] Low-power idle (tickless) with stop mode between samples
 
 ## License
